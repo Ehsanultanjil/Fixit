@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '@/components/common/ThemeProvider';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSocket } from '@/contexts/SocketContext';
 import { Card } from '@/components/common/Card';
 import { ArrowLeft, MapPin, Clock, AlertTriangle, CheckCircle, Play, RefreshCw, MessageSquare } from 'lucide-react-native';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -44,7 +43,6 @@ export default function ReportDetailsScreen() {
   const router = useRouter();
   const { theme, isDark } = useTheme();
   const { user } = useAuth();
-  const { socket, connected, joinReport, leaveReport } = useSocket();
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -105,48 +103,7 @@ export default function ReportDetailsScreen() {
 
   useEffect(() => { 
     load(); 
-    
-    // Join the report room for real-time updates
-    if (id) {
-      joinReport(id);
-      console.log(`🔌 Joined report room: ${id}`);
-    }
-    
-    return () => {
-      if (id) {
-        leaveReport(id);
-        console.log(`👋 Left report room: ${id}`);
-      }
-    };
   }, [id]);
-
-  // Listen for new messages via socket
-  useEffect(() => {
-    if (!socket || !id) return;
-
-    const handleNewMessage = (data: { reportId: string; message: any }) => {
-      console.log('📨 New message received via socket:', data);
-      if (data.reportId === id) {
-        setReport(prev => {
-          if (!prev) return prev;
-          return {
-            ...prev,
-            conversationNotes: [...(prev.conversationNotes || []), data.message]
-          };
-        });
-        // Scroll to bottom when new message arrives
-        setTimeout(() => {
-          scrollViewRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      }
-    };
-
-    socket.on('newMessage', handleNewMessage);
-
-    return () => {
-      socket.off('newMessage', handleNewMessage);
-    };
-  }, [socket, id]);
 
   // Auto-scroll to bottom when conversation notes change
   useEffect(() => {
@@ -220,13 +177,6 @@ export default function ReportDetailsScreen() {
           <ArrowLeft size={24} color={isDark ? theme.colors.text : '#FFFFFF'} />
         </TouchableOpacity>
         <Text style={[styles.title, { color: isDark ? theme.colors.text : '#FFFFFF', flex: 1 }]}>Report Details</Text>
-        <TouchableOpacity 
-          onPress={onRefresh} 
-          disabled={refreshing}
-          style={[styles.refreshButton, { backgroundColor: user?.role === 'admin' ? '#DC2626' : user?.role === 'staff' ? '#10B981' : '#3B82F6' }]}
-        >
-          <RefreshCw size={20} color="#FFFFFF" />
-        </TouchableOpacity>
       </View>
 
       <Card style={[styles.card, isDark ? { backgroundColor: theme.colors.card, borderColor: theme.colors.border } : { backgroundColor: '#27445D', borderColor: '#1F3A52' }]}>
@@ -327,6 +277,20 @@ export default function ReportDetailsScreen() {
                   Messages
                 </Text>
               </View>
+              <TouchableOpacity 
+                style={styles.refreshButton}
+                onPress={() => {
+                  setRefreshing(true);
+                  load().finally(() => setRefreshing(false));
+                }}
+                disabled={refreshing}
+              >
+                <RefreshCw 
+                  size={20} 
+                  color={refreshing ? (isDark ? '#64748B' : '#94A3B8') : (isDark ? '#FFFFFF' : '#FFFFFF')} 
+                  style={refreshing ? { transform: [{ rotate: '180deg' }] } : {}}
+                />
+              </TouchableOpacity>
             </View>
 
             {/* Chat Messages Area */}
@@ -475,6 +439,14 @@ export default function ReportDetailsScreen() {
                     }, token || undefined);
                     
                     console.log('✅ Message sent successfully');
+                    
+                    // Refresh the report to show the new message
+                    await load();
+                    
+                    // Scroll to bottom to show the new message
+                    setTimeout(() => {
+                      scrollViewRef.current?.scrollToEnd({ animated: true });
+                    }, 100);
                   } catch (e) {
                     console.error('Send message failed', e);
                     Alert.alert('Error', 'Failed to send message. Please try again.');

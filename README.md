@@ -126,21 +126,7 @@ cd Fixit
    - Create staff and admin accounts
    - Manage all users
 
-## Troubleshooting
 
-### Backend won't start
-- Make sure MongoDB is running
-- Check if port 5000 is available
-- Verify `.env` file exists with correct values
-
-### Frontend can't connect to backend
-- Make sure backend is running
-- Use your computer's IP address (not localhost) in `api.ts`
-- Check that your phone and computer are on the same WiFi network
-
-### App won't load
-- Clear Expo cache: `npm start -- --clear`
-- Delete `node_modules` and run `npm install` again
 
 ## Project Structure
 
@@ -166,7 +152,3 @@ FixIt/
     │   └── utils/        # JWT utilities
     └── package.json
 ```
-
-## Support
-
-For issues or questions, please open an issue on GitHub.

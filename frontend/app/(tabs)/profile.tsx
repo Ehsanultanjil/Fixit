@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, Modal, TextInput, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { User, LogOut, CircleHelp as HelpCircle, Info, Camera, Key, Trash2, AlertTriangle } from 'lucide-react-native';
@@ -143,6 +143,12 @@ export default function ProfileScreen() {
       <View style={[styles.header, { shadowColor: themeColor.primary }]}>
         <Text style={[styles.title, { color: '#FFFFFF' }]}>Profile</Text>
       </View>
+      
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
 
       <LinearGradient
         colors={isDark ? getGradientColors() : ['#27445D', '#27445D']}
@@ -281,6 +287,8 @@ export default function ProfileScreen() {
           textStyle={{ color: '#FFFFFF' }}
         />
       )}
+      
+      </ScrollView>
 
       {/* Themed Logout Confirmation Modal */}
       <Modal
@@ -404,8 +412,14 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
     paddingTop: 60,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 40,
   },
   avatarImage: {
     width: 80,
