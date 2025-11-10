@@ -83,7 +83,7 @@ export default function StudentDashboard() {
         end={{ x: 1, y: 1 }}
         style={[styles.header, styles.headerGradient]}
       >
-        <Text style={[styles.welcomeText, { color: isDark ? '#C7D2FE' : '#EAF2FF' }]}>Welcome back bro,</Text>
+        <Text style={[styles.welcomeText, { color: isDark ? '#C7D2FE' : '#EAF2FF' }]}>Welcome back,</Text>
         <Text style={[styles.nameText, { color: '#FFFFFF' }]}>{user?.name}!</Text>
         <Text style={[styles.subtitleText, { color: isDark ? '#9DB2FF' : '#DBEAFE' }]}>
           Student ID: {user?.studentId}

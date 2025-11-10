@@ -102,7 +102,11 @@ export function AdminDashboard() {
               style={styles.profileButton}
               onPress={() => router.push('/profile')}
             >
-              <User size={24} color="#FFFFFF" />
+              {user?.profileImage ? (
+                <Image source={{ uri: user.profileImage }} style={styles.profileImage} />
+              ) : (
+                <User size={24} color="#FFFFFF" />
+              )}
             </TouchableOpacity>
           </View>
         </LinearGradient>
@@ -118,7 +122,11 @@ export function AdminDashboard() {
               style={styles.profileButton}
               onPress={() => router.push('/profile')}
             >
-              <User size={24} color="#FFFFFF" />
+              {user?.profileImage ? (
+                <Image source={{ uri: user.profileImage }} style={styles.profileImage} />
+              ) : (
+                <User size={24} color="#FFFFFF" />
+              )}
             </TouchableOpacity>
           </View>
         </View>

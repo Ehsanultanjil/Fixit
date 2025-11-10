@@ -6,13 +6,6 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Helper to map id+role to email string
-function emailFromId(id, role) {
-  if (role === 'admin') return `${id}@staff.local`;
-  if (role === 'staff') return `${id}@staff.local`;
-  return `${id}@student.local`;
-}
-
 // POST /auth/register { name, studentId, password }
 router.post('/register', async (req, res) => {
   try {
@@ -21,9 +14,7 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'name, studentId, password required' });
     }
 
-    const email = emailFromId(studentId, 'student');
-
-    const existing = await User.findOne({ email });
+    const existing = await User.findOne({ studentId });
     if (existing) return res.status(409).json({ error: 'User already exists' });
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -31,7 +22,6 @@ router.post('/register', async (req, res) => {
       name,
       role: 'student',
       studentId,
-      email,
       passwordHash,
     });
 
@@ -43,26 +33,45 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// POST /auth/register-admin { staffId, name, password, seedKey? }
-// Temporary seeding endpoint
-router.post('/register-admin', async (req, res) => {
+// POST /auth/register-admin { name, password } (admin-only endpoint)
+router.post('/register-admin', requireAuth, async (req, res) => {
   try {
-    const { staffId, name, password, seedKey } = req.body || {};
-    if (!staffId || !name || !password) {
-      return res.status(400).json({ error: 'staffId, name, password required' });
+    // Verify that the requester is an admin
+    const admin = await User.findById(req.user.id);
+    if (!admin || admin.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const existingAdminCount = await User.countDocuments({ role: 'admin' });
-    // If there is at least one admin, require valid seed key
-    if (existingAdminCount > 0) {
-      const requiredKey = process.env.ADMIN_SEED_KEY;
-      if (!requiredKey || seedKey !== requiredKey) {
-        return res.status(403).json({ error: 'Not allowed' });
-      }
+    const { name, password } = req.body || {};
+    if (!name || !password) {
+      return res.status(400).json({ error: 'name, password required' });
     }
 
-    const email = emailFromId(staffId, 'admin');
-    const existing = await User.findOne({ email });
+    // Auto-generate sequential staffId starting from 9001 for admins
+    // Only look at admin IDs that are in the 9000+ range
+    const agg = await User.aggregate([
+      { $match: { role: 'admin', staffId: { $type: 'string', $exists: true } } },
+      { $addFields: { staffNum: { $toInt: '$staffId' } } },
+      { $match: { staffNum: { $gte: 9001, $lt: 10000 } } }, // Only consider IDs 9001-9999
+      { $sort: { staffNum: -1 } },
+      { $limit: 1 },
+    ]);
+    
+    console.log('📊 Admin ID aggregation result:', agg);
+    
+    let nextIdNum;
+    if (Array.isArray(agg) && agg.length > 0 && Number.isFinite(agg[0].staffNum)) {
+      nextIdNum = agg[0].staffNum + 1;
+      console.log('✅ Found existing admin in 9000 range, incrementing:', agg[0].staffNum, '->', nextIdNum);
+    } else {
+      nextIdNum = 9001; // Start from 9001 if no admins exist in 9000+ range
+      console.log('🆕 No admins in 9000 range, starting at 9001');
+    }
+    const staffId = String(nextIdNum);
+    
+    console.log('🆔 Generated Admin ID:', staffId);
+
+    const existing = await User.findOne({ staffId });
     if (existing) return res.status(409).json({ error: 'Admin already exists' });
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -70,12 +79,15 @@ router.post('/register-admin', async (req, res) => {
       name,
       role: 'admin',
       staffId,
-      email,
       passwordHash,
     });
 
+    console.log('✅ Admin created:', { name: user.name, staffId: user.staffId });
+
     const token = signToken({ id: user.id });
-    return res.status(201).json({ token, user: user.toJSON() });
+    const userJson = user.toJSON();
+    console.log('📤 Sending response:', { token: '***', user: userJson });
+    return res.status(201).json({ token, user: userJson });
   } catch (e) {
     console.error('Register-admin error', e);
     return res.status(500).json({ error: 'Internal error' });
@@ -95,19 +107,30 @@ router.post('/register-staff', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'name, password required' });
     }
 
-    // Auto-generate sequential 4-digit staffId starting from 5551
+    // Auto-generate sequential staffId starting from 5551
     const agg = await User.aggregate([
-      { $match: { role: 'staff', staffId: { $type: 'string' } } },
+      { $match: { role: 'staff', staffId: { $type: 'string', $exists: true } } },
       { $addFields: { staffNum: { $toInt: '$staffId' } } },
+      { $match: { staffNum: { $gte: 5551, $lt: 9001 } } }, // Only consider IDs 5551-9000
       { $sort: { staffNum: -1 } },
       { $limit: 1 },
     ]);
-    const currentMax = Array.isArray(agg) && agg.length > 0 && Number.isFinite(agg[0].staffNum) ? agg[0].staffNum : 5550;
-    const nextIdNum = Math.max(5550, currentMax) + 1;
+    
+    console.log('📊 Staff ID aggregation result:', agg);
+    
+    let nextIdNum;
+    if (Array.isArray(agg) && agg.length > 0 && Number.isFinite(agg[0].staffNum)) {
+      nextIdNum = agg[0].staffNum + 1;
+      console.log('✅ Found existing staff in 5551-9000 range, incrementing:', agg[0].staffNum, '->', nextIdNum);
+    } else {
+      nextIdNum = 5551; // Start from 5551 if no staff exist
+      console.log('🆕 No staff in 5551-9000 range, starting at 5551');
+    }
     const staffId = String(nextIdNum);
+    
+    console.log('🆔 Generated Staff ID:', staffId);
 
-    const email = emailFromId(staffId, 'staff');
-    const existing = await User.findOne({ email });
+    const existing = await User.findOne({ staffId });
     if (existing) return res.status(409).json({ error: 'Staff already exists' });
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -115,8 +138,8 @@ router.post('/register-staff', requireAuth, async (req, res) => {
       name,
       role: 'staff',
       staffId,
-      email,
       passwordHash,
+      createdBy: req.user.id, // Track which admin created this staff
     });
 
     const token = signToken({ id: user.id });
@@ -138,8 +161,14 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'id, password, role required' });
     }
 
-    const email = emailFromId(id, role);
-    const user = await User.findOne({ email });
+    // Find user by their ID based on role
+    let user;
+    if (role === 'student') {
+      user = await User.findOne({ studentId: id, role: 'student' });
+    } else if (role === 'admin' || role === 'staff') {
+      user = await User.findOne({ staffId: id, role });
+    }
+    
     if (!user) return res.status(401).json({ error: 'Invalid credentials' });
 
     const ok = await bcrypt.compare(password, user.passwordHash);
@@ -250,6 +279,74 @@ router.post('/delete-reports', requireAuth, async (req, res) => {
     });
   } catch (e) {
     console.error('Delete reports error', e);
+    return res.status(500).json({ error: 'Internal error' });
+  }
+});
+
+// POST /auth/get-next-admin-id - Get next available admin ID (admin-only)
+router.post('/get-next-admin-id', requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user || user.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    // Find the highest admin ID (only IDs in 9001-9999 range)
+    const agg = await User.aggregate([
+      { $match: { role: 'admin', staffId: { $type: 'string', $exists: true } } },
+      { $addFields: { staffNum: { $toInt: '$staffId' } } },
+      { $match: { staffNum: { $gte: 9001, $lt: 10000 } } }, // Only consider IDs 9001-9999
+      { $sort: { staffNum: -1 } },
+      { $limit: 1 },
+    ]);
+    
+    let nextIdNum;
+    if (Array.isArray(agg) && agg.length > 0 && Number.isFinite(agg[0].staffNum)) {
+      nextIdNum = agg[0].staffNum + 1;
+    } else {
+      nextIdNum = 9001; // Start from 9001 if no admins exist in 9000+ range
+    }
+    const nextAdminId = String(nextIdNum);
+    
+    console.log('🔮 Next Admin ID will be:', nextAdminId);
+
+    return res.json({ nextAdminId });
+  } catch (e) {
+    console.error('Get next admin ID error', e);
+    return res.status(500).json({ error: 'Internal error' });
+  }
+});
+
+// POST /auth/get-next-staff-id - Get next available staff ID (admin-only)
+router.post('/get-next-staff-id', requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user || user.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    // Find the highest staff ID (only IDs in 5551-9000 range)
+    const agg = await User.aggregate([
+      { $match: { role: 'staff', staffId: { $type: 'string', $exists: true } } },
+      { $addFields: { staffNum: { $toInt: '$staffId' } } },
+      { $match: { staffNum: { $gte: 5551, $lt: 9001 } } }, // Only consider IDs 5551-9000
+      { $sort: { staffNum: -1 } },
+      { $limit: 1 },
+    ]);
+    
+    let nextIdNum;
+    if (Array.isArray(agg) && agg.length > 0 && Number.isFinite(agg[0].staffNum)) {
+      nextIdNum = agg[0].staffNum + 1;
+    } else {
+      nextIdNum = 5551; // Start from 5551 if no staff exist in range
+    }
+    const nextStaffId = String(nextIdNum);
+    
+    console.log('🔮 Next Staff ID will be:', nextStaffId);
+
+    return res.json({ nextStaffId });
+  } catch (e) {
+    console.error('Get next staff ID error', e);
     return res.status(500).json({ error: 'Internal error' });
   }
 });

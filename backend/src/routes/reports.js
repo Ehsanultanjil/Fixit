@@ -2,7 +2,6 @@ import express from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import Report from '../models/Report.js';
 import User from '../models/User.js';
-import { getIO } from '../config/socket.js';
 
 const router = express.Router();
 
@@ -63,7 +62,7 @@ router.get('/mine', requireAuth, async (req, res) => {
   }
 });
 
-// GET /reports - all reports (campus view) - restricted for students
+// GET /reports - all reports (campus view) - students can see pending, in-progress, and completed reports
 router.get('/', requireAuth, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
@@ -74,13 +73,16 @@ router.get('/', requireAuth, async (req, res) => {
     
     // Filter reports based on role
     if (user.role === 'student') {
-      // Students can see all non-pending reports
-      filter.status = { $ne: 'pending' };
+      // Students can see pending, in-progress, completed, and resolved reports
+      // Exclude rejected reports
+      filter.status = { $in: ['pending', 'in-progress', 'completed', 'resolved'] };
+      console.log('📋 Student accessing campus reports (pending, in-progress, completed)');
     } else if (assignedTo && typeof assignedTo === 'string') {
       filter.assignedTo = assignedTo;
     }
     
     const reports = await Report.find(filter).sort({ createdAt: -1 });
+    console.log(`📊 Returning ${reports.length} reports to ${user.role}`);
     return res.json({ reports: reports.map((r) => r.toJSON()) });
   } catch (e) {
     console.error('List all reports error', e);
@@ -201,18 +203,6 @@ router.patch('/:id', requireAuth, async (req, res) => {
         };
         
         update.$push.conversationNotes = newMessage;
-        
-        // Emit socket event for real-time update
-        try {
-          const io = getIO();
-          io.to(`report-${id}`).emit('newMessage', {
-            reportId: id,
-            message: newMessage
-          });
-          console.log(`💬 Socket: Admin message sent to room report-${id}`);
-        } catch (err) {
-          console.error('Socket emit error:', err);
-        }
       }
     } else if (user.role === 'staff') {
       const docCurrent = await Report.findById(id);
@@ -246,18 +236,6 @@ router.patch('/:id', requireAuth, async (req, res) => {
         
         if (!update.$push.conversationNotes) {
           update.$push.conversationNotes = newMessage;
-        }
-        
-        // Emit socket event for real-time update
-        try {
-          const io = getIO();
-          io.to(`report-${id}`).emit('newMessage', {
-            reportId: id,
-            message: newMessage
-          });
-          console.log(`💬 Socket: Staff message sent to room report-${id}`);
-        } catch (err) {
-          console.error('Socket emit error:', err);
         }
       }
     } else {

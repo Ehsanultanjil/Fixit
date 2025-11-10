@@ -33,7 +33,9 @@ router.get('/', requireAuth, async (req, res) => {
     const { role } = req.query || {};
     const filter = {};
     if (role === 'staff') filter.role = 'staff';
-    const users = await User.find(filter).sort({ createdAt: -1 });
+    const users = await User.find(filter)
+      .populate('createdBy', 'name staffId role')
+      .sort({ createdAt: -1 });
     return res.json({ users: users.map(u => u.toJSON()) });
   } catch (e) {
     console.error('List users error', e);

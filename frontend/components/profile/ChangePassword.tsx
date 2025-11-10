@@ -32,6 +32,11 @@ export function ChangePassword() {
       return false;
     }
 
+    if (currentPassword === newPassword) {
+      Alert.alert('Error', 'New password must be different from current');
+      return false;
+    }
+
     if (newPassword !== confirmPassword) {
       Alert.alert('Error', 'New passwords do not match');
       return false;
@@ -68,7 +73,7 @@ export function ChangePassword() {
       
     } catch (error: any) {
       console.error('Change password error:', error);
-      const errorMessage = error?.response?.data?.error || 'Failed to change password';
+      const errorMessage = error?.message || 'Current password incorrect';
       Alert.alert('Error', errorMessage);
     } finally {
       setLoading(false);

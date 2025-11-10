@@ -4,7 +4,8 @@ import { useTheme } from '@/components/common/ThemeProvider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiGet } from '@/services/api';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Users, FileText } from 'lucide-react-native';
+import { Users, FileText, ArrowLeft } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 
 interface StaffStat {
   staffId: string;
@@ -13,6 +14,11 @@ interface StaffStat {
   pending: number;
   inProgress: number;
   completed: number;
+  createdBy?: {
+    name: string;
+    staffId: string;
+    role: string;
+  };
 }
 
 interface ReportItem {
@@ -23,20 +29,29 @@ interface ReportItem {
 
 export default function StaffScreen() {
   const { theme, isDark } = useTheme();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [staffStats, setStaffStats] = useState<StaffStat[]>([]);
   const [selectedStaff, setSelectedStaff] = useState<StaffStat | null>(null);
   const [staffReports, setStaffReports] = useState<ReportItem[]>([]);
   const [reportsLoading, setReportsLoading] = useState(false);
+  const [staffList, setStaffList] = useState<any[]>([]);
 
   useEffect(() => {
     (async () => {
       try {
         const token = await AsyncStorage.getItem('token');
+        
+        // Fetch staff stats
         const statsResp = await apiGet('/users/staff-stats', token || undefined);
         setStaffStats(Array.isArray(statsResp?.stats) ? statsResp.stats : []);
+        
+        // Fetch staff list with creator info
+        const usersResp = await apiGet('/users?role=staff', token || undefined);
+        setStaffList(Array.isArray(usersResp?.users) ? usersResp.users : []);
       } catch (e) {
         setStaffStats([]);
+        setStaffList([]);
         console.error('Load staff stats error:', e);
       } finally {
         setLoading(false);
@@ -83,6 +98,14 @@ export default function StaffScreen() {
   return (
     <ScrollView style={[styles.container, { backgroundColor: '#000000' }]}
                 contentContainerStyle={{ paddingBottom: 24 }}>
+      <TouchableOpacity 
+        style={styles.backButton}
+        onPress={() => router.back()}
+      >
+        <ArrowLeft size={24} color={theme.colors.text} />
+        <Text style={[styles.backText, { color: theme.colors.text }]}>Back</Text>
+      </TouchableOpacity>
+
       {isDark ? (
         <LinearGradient
           colors={['#450A0A', '#7F1D1D']}
@@ -107,21 +130,32 @@ export default function StaffScreen() {
             <Text style={{ marginTop: 8, color: theme.colors.textSecondary }}>No staff found.</Text>
           </View>
         ) : (
-          staffStats.map((s) => (
-            <TouchableOpacity key={s.staffId} style={[styles.staffCard, { borderColor: theme.colors.border, backgroundColor: isDark ? theme.colors.surface : theme.colors.surface }]}
-                              onPress={() => selectStaff(s)}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={[styles.staffName, { color: theme.colors.text }]}>{s.name}</Text>
-                <Text style={{ color: theme.colors.textSecondary }}>ID: {s.staffId}</Text>
-              </View>
-              <View style={styles.kpis}>
-                <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Total: {s.total}</Text>
-                <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Pending: {s.pending}</Text>
-                <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>In-Progress: {s.inProgress}</Text>
-                <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Completed: {s.completed}</Text>
-              </View>
-            </TouchableOpacity>
-          ))
+          staffStats.map((s) => {
+            // Find creator info from staffList
+            const staffUser = staffList.find(u => u.staffId === s.staffId);
+            const createdBy = staffUser?.createdBy;
+            
+            return (
+              <TouchableOpacity key={s.staffId} style={[styles.staffCard, { borderColor: theme.colors.border, backgroundColor: isDark ? theme.colors.surface : theme.colors.surface }]}
+                                onPress={() => selectStaff(s)}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={[styles.staffName, { color: theme.colors.text }]}>{s.name}</Text>
+                  <Text style={{ color: theme.colors.textSecondary }}>ID: {s.staffId}</Text>
+                </View>
+                {createdBy && (
+                  <Text style={[styles.createdBy, { color: theme.colors.textSecondary }]}>
+                    Created by: {createdBy.name} (ID: {createdBy.staffId})
+                  </Text>
+                )}
+                <View style={styles.kpis}>
+                  <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Total: {s.total}</Text>
+                  <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Pending: {s.pending}</Text>
+                  <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>In-Progress: {s.inProgress}</Text>
+                  <Text style={[styles.kpi, { color: theme.colors.textSecondary }]}>Completed: {s.completed}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })
         )}
       </View>
 
@@ -149,7 +183,19 @@ export default function StaffScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { margin: 16, marginTop: 60, borderRadius: 16, padding: 16 },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 60,
+    marginLeft: 16,
+    marginBottom: 8,
+    gap: 8,
+  },
+  backText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  header: { margin: 16, marginTop: 8, borderRadius: 16, padding: 16 },
   title: { fontSize: 24, fontWeight: '800' },
   subtitle: { marginTop: 6, fontSize: 14 },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', marginTop: 40 },
@@ -157,6 +203,7 @@ const styles = StyleSheet.create({
   listSection: { padding: 16, paddingTop: 0 },
   staffCard: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 },
   staffName: { fontSize: 16, fontWeight: '700' },
+  createdBy: { fontSize: 12, marginTop: 4, fontStyle: 'italic' },
   kpis: { flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' },
   kpi: { fontSize: 12 },
   reportsSection: { paddingHorizontal: 16, paddingBottom: 16 },

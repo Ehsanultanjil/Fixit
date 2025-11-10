@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Alert, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button } from '@/components/common/Button';
 import { useTheme } from '@/components/common/ThemeProvider';
@@ -7,15 +7,33 @@ import { apiPost } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ArrowLeft } from 'lucide-react-native';
 
 export default function CreateStaffScreen() {
   const { theme, isDark } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
-  const [staffId, setStaffId] = useState('');
+  const [nextStaffId, setNextStaffId] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Fetch next staff ID on mount
+  useEffect(() => {
+    fetchNextStaffId();
+  }, []);
+
+  const fetchNextStaffId = async () => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      const res = await apiPost('/auth/get-next-staff-id', {}, token || undefined);
+      if (res?.nextStaffId) {
+        setNextStaffId(res.nextStaffId);
+      }
+    } catch (e) {
+      console.log('Failed to fetch next staff ID:', e);
+    }
+  };
 
   useEffect(() => {
     if (user && user.role !== 'admin') {
@@ -41,10 +59,12 @@ export default function CreateStaffScreen() {
       );
 
       const assigned = res?.user?.staffId ? String(res.user.staffId) : '';
-      setStaffId(assigned);
       Alert.alert('Staff created', `Staff ${res?.user?.name || name} (Staff ID: ${assigned}) created successfully.`);
       setName('');
       setPassword('');
+      
+      // Refresh next staff ID after creation
+      await fetchNextStaffId();
     } catch (e: any) {
       const msg = e?.message || 'Failed to create staff';
       Alert.alert('Error', msg);
@@ -54,7 +74,15 @@ export default function CreateStaffScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: '#000000' }]}> 
+    <View style={[styles.container, { backgroundColor: '#000000' }]}>
+      <TouchableOpacity 
+        style={styles.backButton}
+        onPress={() => router.back()}
+      >
+        <ArrowLeft size={24} color={theme.colors.text} />
+        <Text style={[styles.backText, { color: theme.colors.text }]}>Back</Text>
+      </TouchableOpacity>
+
       <LinearGradient
         colors={isDark ? ['#064E3B', '#065F46'] : ['#10B981', '#10B981']}
         start={{ x: 0, y: 0 }}
@@ -65,17 +93,14 @@ export default function CreateStaffScreen() {
         <Text style={[styles.subtitle, { color: '#E7F8F1' }]}>Add a staff account for assignments</Text>
       </LinearGradient>
 
-      <View style={styles.form}> 
-        <Text style={[styles.label, { color: theme.colors.text }]}>Staff ID (assigned automatically)</Text>
-        <TextInput
-          value={staffId}
-          onChangeText={() => {}}
-          placeholder={"e.g., 5551 (after creation)"}
-          placeholderTextColor={theme.colors.textSecondary}
-          style={[styles.input, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
-          autoCapitalize="none"
-          editable={false}
-        />
+      <View style={styles.form}>
+        {nextStaffId && (
+          <View style={[styles.infoBox, { backgroundColor: isDark ? '#065F46' : '#D1FAE5', borderColor: '#10B981' }]}>
+            <Text style={[styles.infoText, { color: isDark ? '#D1FAE5' : '#065F46' }]}>
+              🆔 Next Staff ID: <Text style={{ fontWeight: '700' }}>{nextStaffId}</Text>
+            </Text>
+          </View>
+        )}
 
         <Text style={[styles.label, { color: theme.colors.text }]}>Name</Text>
         <TextInput
@@ -115,6 +140,16 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 60,
   },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 8,
+  },
+  backText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
   header: {
     padding: 16,
     borderRadius: 16,
@@ -143,5 +178,15 @@ const styles = StyleSheet.create({
   },
   submit: {
     marginTop: 10,
+  },
+  infoBox: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  infoText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

@@ -106,15 +106,15 @@ export default function HelpScreen() {
           <View style={styles.contactContainer}>
             <View style={styles.contactRow}>
               <Mail size={20} color={theme.colors.primary} />
-              <Text style={[styles.contactText, { color: theme.colors.primary }]}>support@university.edu</Text>
+              <Text style={[styles.contactText, { color: theme.colors.primary }]}></Text>
             </View>
             <View style={styles.contactRow}>
               <Phone size={20} color={theme.colors.primary} />
-              <Text style={[styles.contactText, { color: theme.colors.primary }]}>(555) 123-4567</Text>
+              <Text style={[styles.contactText, { color: theme.colors.primary }]}>(880) 123-4567</Text>
             </View>
           </View>
           <Text style={[styles.text, { color: theme.colors.textSecondary }]}>
-            For urgent issues outside business hours, contact campus security at (555) 999-0000.
+            For urgent issues outside business hours, contact campus security at 1234 5678.
           </Text>
           
           {/* Secret Admin Function - Hidden in plain sight */}
